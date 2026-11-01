@@ -21,8 +21,9 @@ FB-26「1920×1080 で配色パターンの画面が切れる」、FB-27「イ�
 FB-29「「プログラムから開く」の候補を .txt 以外にも広げる」は v0.10.4 で対応した**（24 節）。**2026-10-31 に FB-23・24・26〜29 の
 確認（OK）を得て v0.10.4 を公開した**（v0.10.2・v0.10.3 は公開しない）。**14 回目（2026-10-31）の FB-30「Ctrl+Z の
 取り消しの単位がおかしい」、FB-31「.bat も「プログラムから開く」に」、FB-32「右クリックの最初のメニューに「MemoPad で開く」」は
-v0.10.5 で対応し、2026-10-31 に確認（OK）を得て v0.10.5 を公開した**（25〜26 節）。FB-32 の「最初の階層に出す」は、相談のうえ SignPath Foundation（無料のコード署名）に
-申請して、通ったらスパース パッケージで対応する。**FB-25「それでも初回起動にひと呼吸ある」は相談のうえ見送り**
+v0.10.5 で対応し、2026-10-31 に確認（OK）を得て v0.10.5 を公開した**（25〜26 節）。FB-32 の「最初の階層に出す」は SignPath Foundation（無料のコード署名）に
+申請したが、2026-11-01 に「公開の場での知名度が足りない」として不承認になり、**相談のうえ見送り**（「その他のオプション」の中に出す v0.10.5 の形で完了。
+Microsoft Store に MSIX で出す案＝無料も比べたが、Store から入れた人にしか効かず手間に見合わない。26.7 節）。**FB-25「それでも初回起動にひと呼吸ある」は相談のうえ見送り**
 （20 節。残りの 8 割は .NET ランタイムと Windows Forms 本体。サインイン時の先読みはサインイン時の負担になるので入れない。v0.10.2 の初回起動を最低限許容できる速さとする）。
 「正」となるのは
 `project.txt`（目的・仕様・進行 step）と、`docs/site/step1/index.html` 10 節の
@@ -193,9 +194,10 @@ Windows 標準添付のエディタ「メモ帳」（notepad.exe）の機能は�
   Windows 11 ではこの方式の項目は「その他のオプションを確認」の中にしか出ない。最初の階層に出すには、ID を持つパッケージ
   （スパース パッケージ）＋ `IExplorerCommand` の DLL ＋ Windows が信頼する証明書での署名が要る（VS Code も同じ方式。26 節）。
   自作の証明書を利用者の PC の信頼ストアへ入れる方法は一般向けの配布には使わない
-- **GitHub Actions とコード署名（準備中）**：`.github/workflows/build.yml`（`workflow_dispatch` と `v*` タグで起動）が
+- **GitHub Actions とコード署名（保留中）**：`.github/workflows/build.yml`（`workflow_dispatch` と `v*` タグで起動）が
   `build-installer.ps1 -Stage Publish` → 本体（`MemoPad.exe`・`MemoPad.dll`）に署名 → `-Stage Installer` → インストーラに署名、の順で作る。
-  署名は SignPath Foundation（無料・OSS 向け）に申請予定で、リポジトリの変数 `SIGNPATH_ORGANIZATION_ID` を入れるまで署名の手順は飛ばす。
+  署名は SignPath Foundation（無料・OSS 向け）に 2026-10-31 に申請したが、知名度の条件で不承認（2026-11-01）。利用者が増えたら再申請する
+  （それまで署名はしない。ワークフローと `.signpath/` は再申請用に残す）。リポジトリの変数 `SIGNPATH_ORGANIZATION_ID` を入れるまで署名の手順は飛ばす。
   SignPath に登録する Artifact Configuration の控えは `.signpath/`（slug は `app` と `installer`）。条件に合わせて守ること：
   **署名するファイルの製品名は MemoPad、製品バージョンは版番号だけ**（csproj の `IncludeSourceRevisionInInformationalVersion=false`、
   iss の `VersionInfo*`）、**ほかの作者のファイル（.NET ランタイム・Scintilla）には署名しない**、**「Code signing policy」

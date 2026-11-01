@@ -41,9 +41,9 @@ Windows 標準の「メモ帳」の使い勝手はそのままに、**背景色�
 
 ## Code signing policy
 
-無料のコード署名（SignPath Foundation）を申請し、審査を待っています（2026-10-31 申請）。
-
-> Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+MemoPad は今のところコード署名をしていません。無料のコード署名（SignPath Foundation）に申請しましたが（2026-10-31）、
+公開の場での知名度がまだ足りないとして見送られました（2026-11-01）。利用者が増えたら再申請します。
+署名を始めるときは、次の方針で行います。
 
 - 署名するもの：インストーラ `MemoPad-setup-<バージョン>.exe` と本体 `MemoPad.exe`・`MemoPad.dll`（.NET ランタイムや Scintilla など、ほかの作者のファイルには署名しない）
 - ビルド：公開しているこのリポジトリのソースから、GitHub Actions（[`.github/workflows/build.yml`](.github/workflows/build.yml)）で自動的に作る

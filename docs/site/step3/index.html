@@ -51,7 +51,7 @@
       <li><a href="#fb28">FB-28：ボタンの名前が読み上げられない（v0.10.3）</a></li>
       <li><a href="#fb29">FB-29：「プログラムから開く」の候補を .txt 以外にも広げる（v0.10.4）</a></li>
       <li><a href="#fb30">FB-30：Ctrl+Z で取り消す単位がおかしい（v0.10.5）</a></li>
-      <li><a href="#fb32">FB-31・32：右クリックの「MemoPad で開く」と .bat（v0.10.5）、SignPath への申請準備</a></li>
+      <li><a href="#fb32">FB-31・32：右クリックの「MemoPad で開く」と .bat（v0.10.5）、署名の申請と最初の階層の見送り</a></li>
       <li><a href="#notes">つまずいた点のメモ</a></li>
     </ol>
   </div>
@@ -188,10 +188,10 @@
     <tr><th>番号</th><th>種類</th><th>内容</th><th>対応版</th><th>状態</th></tr>
     <tr><td>FB-30</td><td>不具合</td><td>Ctrl+Z の取り消しがおかしい。既存のファイルでは 1 文字ずつ取り消されるのに、新規のファイルでは入力したものが全部消える</td><td>v0.10.5</td><td><span class="tag must">対応済み</span>（2026-10-31 に確認）</td></tr>
     <tr><td>FB-31</td><td>変更</td><td>.bat も「プログラムから開く」で MemoPad を選べるようにしたい</td><td>v0.10.5</td><td><span class="tag must">対応済み</span>（2026-10-31 に確認）</td></tr>
-    <tr><td>FB-32</td><td>変更</td><td>ファイルを右クリックしたとき、メモ帳の「メモ帳で編集」や VS Code の「Code で開く」のように、最初のメニューに「MemoPad で開く」があると使いやすい</td><td>v0.10.5</td><td><span class="tag must">対応済み</span>（2026-10-31 に確認。「その他のオプション」の中に出す。最初の階層は署名の申請後）</td></tr>
+    <tr><td>FB-32</td><td>変更</td><td>ファイルを右クリックしたとき、メモ帳の「メモ帳で編集」や VS Code の「Code で開く」のように、最初のメニューに「MemoPad で開く」があると使いやすい</td><td>v0.10.5</td><td><span class="tag must">対応済み</span>（2026-10-31 に確認。「その他のオプション」の中に出す。最初の階層は署名が得られず見送り）</td></tr>
   </table>
   </div>
-  <p>FB-30 は、Scintilla が続けて打った文字を 1 つの単位にまとめるためで、メモ帳と同じく「単語とその後ろの空白」ごと、日本語は確定ごとに区切るようにした（<a href="#fb30">25 節</a>）。FB-31 は、.bat は v0.10.4 で候補に入れていたが、Windows が .bat の右クリックに「プログラムから開く」自体を出さなかった。FB-32 の「MemoPad で開く」で開けるようにした。Windows 11 で最初の階層に出すには信頼された証明書での署名が要るので、まず「その他のオプションを確認」の中に出し、並行して無料のコード署名（SignPath Foundation）を申請することにした（<a href="#fb32">26 節</a>）。</p>
+  <p>FB-30 は、Scintilla が続けて打った文字を 1 つの単位にまとめるためで、メモ帳と同じく「単語とその後ろの空白」ごと、日本語は確定ごとに区切るようにした（<a href="#fb30">25 節</a>）。FB-31 は、.bat は v0.10.4 で候補に入れていたが、Windows が .bat の右クリックに「プログラムから開く」自体を出さなかった。FB-32 の「MemoPad で開く」で開けるようにした。Windows 11 で最初の階層に出すには信頼された証明書での署名が要るので、まず「その他のオプションを確認」の中に出し、並行して無料のコード署名（SignPath Foundation）を申請した。審査は知名度の条件で通らず、ユーザーと相談のうえ、最初の階層は見送った（<a href="#fb32">26 節</a>）。</p>
 
   <p>FB-9 は <code>src/memopad/memopad.ico</code> を差し替え（アイコンを描いていた <code>docs/tools/make-icon.ps1</code> は不要になったので削除）、インストーラにも <code>SetupIconFile</code> で同じアイコンを付けた。タイトル行の左端のアイコンは exe から取り出しているので自動で変わる。FB-10 はリポジトリ直下に README.md、<code>docs/index.html</code> に紹介ページを置き、GitHub Pages で main ブランチの <code>/docs</code> を公開した（紹介ページ：<a href="https://mrgarita.github.io/memopad/">mrgarita.github.io/memopad</a>、備忘録はその下の <code>site/</code>）。インストーラは GitHub Releases に置く。</p>
 
@@ -1947,7 +1947,7 @@ case WM_EXITSIZEMOVE:             // 放した
       <text x="26" y="164" class="f32b">メモ帳で編集</text>
       <text x="168" y="140" class="f32v">← パッケージの項目</text>
       <rect x="16" y="176" width="288" height="26" rx="4" fill="#f6f8fa" stroke="#8c959f" stroke-dasharray="5 4"/>
-      <text x="26" y="194" class="f32v">MemoPad で開く（署名の申請が通ったら）</text>
+      <text x="26" y="194" class="f32v">MemoPad で開く（署名が得られず見送り）</text>
       <line x1="16" y1="212" x2="304" y2="212" stroke="#d0d7de"/>
       <text x="26" y="234" class="f32b">その他のオプションを確認</text>
       <path d="M232 230 C 300 230, 330 120, 398 112" stroke="#0b5cad" stroke-width="1.6" fill="none" marker-end="url(#fb32a)"/>
@@ -1974,12 +1974,12 @@ case WM_EXITSIZEMOVE:             // 放した
   <table>
     <tr><th>方法</th><th>出る場所</th><th>費用・手間</th><th>判断</th></tr>
     <tr><td>A. レジストリの <code>*\shell</code> に書く（従来の方式）</td><td>「その他のオプションを確認」の中（Windows 10 は最初の階層）</td><td>無料・すぐできる</td><td><strong>v0.10.5 で採用</strong></td></tr>
-    <tr><td>B. SignPath Foundation の無料コード署名（オープンソース向け）</td><td>最初の階層</td><td>無料。審査があり、期間は読めず、通るとも限らない。ビルドを GitHub Actions に移す必要がある。発行元は「SignPath Foundation」と表示される。インストーラにも署名できるので SmartScreen の警告も出にくくなる</td><td><strong>並行して申請する</strong></td></tr>
+    <tr><td>B. SignPath Foundation の無料コード署名（オープンソース向け）</td><td>最初の階層</td><td>無料。審査があり、期間は読めず、通るとも限らない。ビルドを GitHub Actions に移す必要がある。発行元は「SignPath Foundation」と表示される。インストーラにも署名できるので SmartScreen の警告も出にくくなる</td><td><strong>並行して申請する</strong>（2026-11-01 に不承認。26.7 節）</td></tr>
     <tr><td>C. 自作の証明書を、インストール時に PC の「信頼する発行元」へ入れる</td><td>最初の階層</td><td>無料。ただしインストールに管理者権限が要り、利用者の PC に信頼する証明書を増やすことになる</td><td>一般向けの配布には使わない</td></tr>
     <tr><td>D. 有料の署名サービス・証明書</td><td>最初の階層</td><td>月額または年額の費用</td><td>コスト 0 の方針で除外</td></tr>
   </table>
   </div>
-  <p>ユーザーと相談し、v0.10.5 では A で「その他のオプションを確認」の中に出しておき、並行して B を申請することにした。審査が通ったら、<code>IExplorerCommand</code> の DLL とスパース パッケージを作って最初の階層に出す。</p>
+  <p>ユーザーと相談し、v0.10.5 では A で「その他のオプションを確認」の中に出しておき、並行して B を申請することにした。審査が通ったら、<code>IExplorerCommand</code> の DLL とスパース パッケージを作って最初の階層に出す予定だった（審査は通らず、最初の階層は見送った。26.7 節）。</p>
 
   <h3>26.4 実装：すべてのファイルに「MemoPad で開く」</h3>
   <p>インストーラの「追加タスクの選択」に「右クリック メニューに「MemoPad で開く」を追加する」を足した（既定でオン。タスク名 <code>contextmenu</code>）。チェックすると、<code>Software\Classes\*\shell\MemoPad</code> に表示名・アイコン・開くときのコマンドを書く。
@@ -2020,8 +2020,25 @@ case WM_EXITSIZEMOVE:             // 放した
     <tr><td>インストーラにはアンインストールの手段があり、システムの変更は事前に示すこと</td><td>Inno Setup のアンインストーラ。関連付けと右クリック メニューは「追加タスクの選択」で内容を示し、外せる</td></tr>
   </table>
   </div>
-  <p>2026-10-31 にユーザーのアカウントで申請した。すぐに受付の返信があり、数営業日のうちに次の手順か追加の質問を連絡するとのこと。審査が通ったら、SignPath 側でプロジェクトと署名ポリシーを作り、GitHub の連携と、リポジトリの変数・シークレットを設定すると、ワークフローの署名の手順が動き出す。
-  なお、Inno Setup はインストーラの版情報の文字列を固定長で書き込むので、製品名が「MemoPad」の後ろに空白の詰まった 60 文字になる。SignPath の製品名の照合で空白が問題にならないかは、設定のときに実物で確かめる。</p>
+  <p>2026-10-31 にユーザーのアカウントで申請した。すぐに受付の返信があり、数営業日のうちに次の手順か追加の質問を連絡するとのこと。審査が通れば、SignPath 側でプロジェクトと署名ポリシーを作り、GitHub の連携と、リポジトリの変数・シークレットを設定して、ワークフローの署名の手順を動かす予定だった。
+  なお、Inno Setup はインストーラの版情報の文字列を固定長で書き込むので、製品名が「MemoPad」の後ろに空白の詰まった 60 文字になる。SignPath の製品名の照合で空白が問題にならないかは、再申請して設定するときに実物で確かめる。</p>
+
+  <h3 id="signpath-result">26.7 審査の結果と、最初の階層の見送り</h3>
+  <p>申請の翌日（2026-11-01）に、SignPath Foundation から不承認の連絡が来た。理由は品質ではなく、<strong>公開の場での知名度が足りない</strong>こと。Foundation の証明書は SignPath Foundation の名前で発行するので、すでに広く信頼されているプロジェクトかどうかを、次のような外からの手がかりで判断するという。</p>
+  <ul>
+    <li>コミュニティでの広がり（GitHub の星・フォーク・貢献者）</li>
+    <li>外部の記事や、ほかの場所での言及・議論（Reddit、Stack Overflow、YouTube など）、団体の後ろ盾</li>
+    <li>活動が続いていて、反応があること</li>
+  </ul>
+  <p>知名度が上がれば、再申請すれば審査し直すとのこと。有料のプランも案内されたが、コスト 0 の方針なので使わない。あわせて、26.3 節の比較になかった方法を 1 つ調べた。</p>
+  <div class="table-wrap">
+  <table>
+    <tr><th>方法</th><th>出る場所</th><th>費用・手間</th><th>判断</th></tr>
+    <tr><td>E. Microsoft Store に MSIX で出す</td><td>最初の階層（Store から入れた人だけ）</td><td>無料（個人の開発者の登録は 2025 年 9 月から無料。審査のあとで Microsoft が署名し直すので、証明書は要らない）。ただし MSIX の作成、右クリック用の DLL、Store の掲載情報と審査が要り、リリースのたびに GitHub と Store の 2 つの経路を保つことになる。「MemoPad」の名前が Store で使えるかも分からない。GitHub の Inno Setup 版は従来のメニューのまま</td><td><strong>見送り</strong></td></tr>
+  </table>
+  </div>
+  <p>E なら無料で最初の階層に出せるが、そうなるのは Store から入れた人だけで、作業と保守の手間に見合わない。ユーザーと相談のうえ、<strong>最初の階層は見送り</strong>とし、FB-32 は v0.10.5 の「その他のオプションを確認」の中に出す形で完了とした。
+  GitHub Actions のワークフローと <code>.signpath/</code> の控えは、再申請のときのために残す。<a href="../../code-signing-policy.html">Code signing policy のページ</a>は、リリースの説明からリンクしているので、「今は署名していない」ことを書き足して残した。</p>
 
   <h2 id="notes">27. つまずいた点のメモ</h2>
   <ul>
