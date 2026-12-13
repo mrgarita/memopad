@@ -1,4 +1,5 @@
-﻿using System.Diagnostics;
+﻿using System.ComponentModel;
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -25,7 +26,7 @@ public sealed partial class MainForm : Form
     private const int ResizeBorder = 6;
 
     private readonly List<DocumentTab> _tabs = new();
-    private readonly string[] _startupFiles;
+    private readonly string[] _startupFiles = [];
     private DocumentTab? _current;
     private int _zoomPercent = 100;
     private ThemePalette _palette;
@@ -42,10 +43,19 @@ public sealed partial class MainForm : Form
 
     private DocumentTab? Current => _current;
 
-    public MainForm(string[] args)
+    /// <summary>起動時のウィンドウ。常に新規の空タブから始める（セッション復元は作らない方針）。</summary>
+    public MainForm(string[] args) : this()
+    {
+        _startupFiles = args;
+        if (Settings.WindowMaximized) WindowState = FormWindowState.Maximized;
+        AddTab(new Document());
+        PerfLog.Mark("MainForm ctor 完了");
+    }
+
+    /// <summary>タブの無いウィンドウを組み立てる（切り離したタブを受け取るウィンドウは、このまま使う）。</summary>
+    private MainForm()
     {
         PerfLog.Mark("MainForm ctor 開始");
-        _startupFiles = args;
         _palette = ThemeService.Palette(Settings.Theme);
         _renderer = new FluentMenuRenderer(_palette);
 
@@ -83,6 +93,8 @@ public sealed partial class MainForm : Form
         };
         _titleBar.TabSelected += tab => SelectTab(tab);
         _titleBar.TabCloseRequested += tab => CloseTab(tab);
+        _titleBar.TabReordered += MoveTab;
+        _titleBar.TabDraggedOut += OnTabDraggedOut;
         _titleBar.NewTabRequested += () => AddTab(new Document());
         _titleBar.MinimizeRequested += () => WindowState = FormWindowState.Minimized;
         _titleBar.MaximizeRequested += ToggleMaximize;
@@ -105,11 +117,6 @@ public sealed partial class MainForm : Form
 
         UpdateViewMenu();
         UpdateThemeMenu();
-        if (Settings.WindowMaximized) WindowState = FormWindowState.Maximized;
-
-        // 起動時は常に新規の空タブから始める（セッション復元は作らない方針）
-        AddTab(new Document());
-        PerfLog.Mark("MainForm ctor 完了");
     }
 
     /// <summary>論理 px を現在の表示スケールの物理 px にする。</summary>
@@ -163,6 +170,7 @@ public sealed partial class MainForm : Form
     private const int WM_NCHITTEST = 0x0084;
     private const int WM_ENTERSIZEMOVE = 0x0231;
     private const int WM_EXITSIZEMOVE = 0x0232;
+    private const int WM_MOVING = 0x0216;
     private const int WM_SETTINGCHANGE = 0x001A;
     private const int SPI_SETCARETWIDTH = 0x2007;
     private const int HTCAPTION = 2;
@@ -200,6 +208,11 @@ public sealed partial class MainForm : Form
 
             case WM_EXITSIZEMOVE:
                 foreach (var t in _tabs) t.Editor.Edit.PauseIdleWork = false;
+                break;
+
+            // タブをつかんで動かしているウィンドウが、ほかのウィンドウのタブの並びに重なったかを見る（FB-33）
+            case WM_MOVING when _movingByTab:
+                DockOrUndock(Cursor.Position);
                 break;
 
             // Windows の「テキスト カーソルの太さ」が変わったら本文のキャレットにも反映する（FB-23）。
@@ -294,26 +307,63 @@ public sealed partial class MainForm : Form
     private DocumentTab AddTab(Document document)
     {
         var tab = new DocumentTab(document);
-        tab.Editor.ApplyAppearance(Settings, _zoomPercent);
-        tab.Editor.CaretChanged += (_, _) => { if (tab == _current) UpdateCaretStatus(); };
-        tab.Editor.ContentChanged += (_, _) => { if (tab == _current) UpdateContentStatus(); };
-        // RichEdit はホイールや右クリックを自分で受け取るので、アプリ側の操作へ橋渡しする
-        tab.Editor.Edit.ZoomWheel += delta => SetZoom(_zoomPercent + (delta > 0 ? ZoomStep : -ZoomStep));
-        tab.Editor.Edit.ContextMenuRequested += () => ShowEditorContextMenu(tab);
-        tab.Editor.Edit.FilesDropped += files => { foreach (var f in files) if (File.Exists(f)) OpenFile(f); };
-        document.PropertyChanged += (_, _) =>
-        {
-            if (tab == _current) UpdateTitle();
-            _titleBar.RefreshTabs();
-        };
-        tab.Editor.Edit.Visible = false;
-        _editorHost.Controls.Add(tab.Editor.Edit);
-        _tabs.Add(tab);
+        AttachTab(tab, _tabs.Count);
         SelectTab(tab);
         return tab;
     }
 
-    private void SelectTab(DocumentTab? tab)
+    /// <summary>タブをこのウィンドウに入れる（新しいタブと、ほかのウィンドウから移ってきたタブの両方）。</summary>
+    private void AttachTab(DocumentTab tab, int index)
+    {
+        tab.Editor.ApplyAppearance(Settings, _zoomPercent);
+        tab.Editor.CaretChanged += OnTabCaretChanged;
+        tab.Editor.ContentChanged += OnTabContentChanged;
+        // エディタはホイールや右クリックを自分で受け取るので、アプリ側の操作へ橋渡しする
+        tab.Editor.Edit.ZoomWheel += OnTabZoomWheel;
+        tab.Editor.Edit.ContextMenuRequested += OnTabContextMenuRequested;
+        tab.Editor.Edit.FilesDropped += OnTabFilesDropped;
+        tab.Document.PropertyChanged += OnTabDocumentChanged;
+        tab.Editor.Edit.Visible = false;
+        // 移動中のウィンドウから受け取ったときに、折り返しの計算が止まったままにならないようにする（FB-21）
+        tab.Editor.Edit.PauseIdleWork = _movingByTab;
+        _editorHost.Controls.Add(tab.Editor.Edit);
+        _tabs.Insert(index, tab);
+    }
+
+    /// <summary>
+    /// タブをこのウィンドウから外す。エディタ（HWND）は壊さないので、別のウィンドウの
+    /// <see cref="AttachTab"/> に渡せば、本文・元に戻す履歴・カーソルの位置がそのまま残る。
+    /// </summary>
+    private void DetachTab(DocumentTab tab)
+    {
+        tab.Editor.CaretChanged -= OnTabCaretChanged;
+        tab.Editor.ContentChanged -= OnTabContentChanged;
+        tab.Editor.Edit.ZoomWheel -= OnTabZoomWheel;
+        tab.Editor.Edit.ContextMenuRequested -= OnTabContextMenuRequested;
+        tab.Editor.Edit.FilesDropped -= OnTabFilesDropped;
+        tab.Document.PropertyChanged -= OnTabDocumentChanged;
+        _tabs.Remove(tab);
+        _editorHost.Controls.Remove(tab.Editor.Edit);
+    }
+
+    private void OnTabCaretChanged(object? sender, EventArgs e) { if (sender == _current?.Editor) UpdateCaretStatus(); }
+
+    private void OnTabContentChanged(object? sender, EventArgs e) { if (sender == _current?.Editor) UpdateContentStatus(); }
+
+    private void OnTabZoomWheel(int delta) => SetZoom(_zoomPercent + (delta > 0 ? ZoomStep : -ZoomStep));
+
+    private void OnTabContextMenuRequested() { if (Current is { } tab) ShowEditorContextMenu(tab); }
+
+    private void OnTabFilesDropped(string[] files) { foreach (var f in files) if (File.Exists(f)) OpenFile(f); }
+
+    private void OnTabDocumentChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (sender == _current?.Document) UpdateTitle();
+        _titleBar.RefreshTabs();
+    }
+
+    /// <summary>タブを選ぶ。<paramref name="focus"/> が false なら本文にフォーカスを移さない（前面に出ないようにする）。</summary>
+    private void SelectTab(DocumentTab? tab, bool focus = true)
     {
         _current = tab;
         foreach (var t in _tabs) t.Editor.Edit.Visible = t == tab;
@@ -321,9 +371,10 @@ public sealed partial class MainForm : Form
         UpdateTitle();
         UpdateCaretStatus();
         UpdateContentStatus();
-        if (tab is not null && IsHandleCreated)
+        if (focus && tab is not null && IsHandleCreated)
         {
-            BeginInvoke(() => tab.Editor.FocusEditor());
+            // 待っている間に別のウィンドウへ移ったタブには触らない
+            BeginInvoke(() => { if (_tabs.Contains(tab)) tab.Editor.FocusEditor(); });
         }
     }
 
@@ -340,8 +391,7 @@ public sealed partial class MainForm : Form
         if (!ConfirmDiscard(tab)) return false;
 
         var index = _tabs.IndexOf(tab);
-        _tabs.Remove(tab);
-        _editorHost.Controls.Remove(tab.Editor.Edit);
+        DetachTab(tab);
         tab.Editor.Edit.Dispose();
         if (_tabs.Count == 0)
         {
@@ -377,7 +427,8 @@ public sealed partial class MainForm : Form
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         base.OnFormClosing(e);
-        if (e.Cancel) return;
+        // タブを渡して空になったウィンドウは、大きさなどを設定に残さない（画面の端で放して最大化されていることもある）
+        if (e.Cancel || _gaveTabAway) return;
         // 未保存のタブを順に確認する。ひとつでもキャンセルされたら閉じない
         foreach (var tab in _tabs.ToList())
         {
@@ -409,6 +460,9 @@ public sealed partial class MainForm : Form
                 return true;
             case Keys.Control | Keys.Shift | Keys.Tab:
                 SelectAdjacentTab(-1);
+                return true;
+            case Keys.Escape when _titleBar.IsDraggingTab:
+                _titleBar.CancelTabDrag();
                 return true;
             case Keys.Escape when _findBar.Visible:
                 HideFindBar();
@@ -622,21 +676,24 @@ public sealed partial class MainForm : Form
     private void SetZoom(int percent)
     {
         _zoomPercent = Math.Clamp(percent, ZoomMin, ZoomMax);
-        ApplyAppearanceToAll();
+        ApplyAppearanceToTabs();
         _statusBar.ZoomText = $"{_zoomPercent}%";
     }
 
     private void ToggleStatusBar()
     {
         Settings.ShowStatusBar = !Settings.ShowStatusBar;
-        UpdateViewMenu();
+        foreach (var window in OpenWindows) window.UpdateViewMenu();
     }
 
     private void ToggleWordWrap()
     {
         Settings.WordWrap = !Settings.WordWrap;
-        UpdateViewMenu();
-        ApplyAppearanceToAll();
+        foreach (var window in OpenWindows)
+        {
+            window.UpdateViewMenu();
+            window.ApplyAppearanceToTabs();
+        }
     }
 
     private void UpdateViewMenu()
@@ -697,7 +754,7 @@ public sealed partial class MainForm : Form
     private void SetTheme(string theme)
     {
         Settings.Theme = theme;
-        ApplyTheme();
+        foreach (var window in OpenWindows) window.ApplyTheme();
     }
 
     /// <summary>テーマ（ライト／ダーク）を全体に反映する。</summary>
@@ -714,7 +771,7 @@ public sealed partial class MainForm : Form
         ThemeService.ApplyWindowFrame(Handle, _palette.IsDark);
         if (WpfHost.IsInitialized) WpfHost.ApplyTheme(Settings.Theme);
         UpdateThemeMenu();
-        ApplyAppearanceToAll();
+        ApplyAppearanceToTabs();
         Invalidate(true);
     }
 
@@ -725,10 +782,16 @@ public sealed partial class MainForm : Form
         _themeSystemItem.Checked = Settings.Theme is not ("Light" or "Dark");
     }
 
-    /// <summary>全タブにフォント・色・折り返し・ズームを反映する。</summary>
-    private void ApplyAppearanceToAll()
+    /// <summary>このウィンドウの全タブにフォント・色・折り返し・ズームを反映する。</summary>
+    private void ApplyAppearanceToTabs()
     {
         foreach (var tab in _tabs) tab.Editor.ApplyAppearance(Settings, _zoomPercent);
+    }
+
+    /// <summary>フォントや色を変えたとき、切り離したウィンドウも含めて全タブに反映する（設定は共有なので見た目もそろえる）。</summary>
+    private static void ApplyAppearanceToAll()
+    {
+        foreach (var window in OpenWindows) window.ApplyAppearanceToTabs();
     }
 
     // =====================================================================

@@ -46,7 +46,20 @@ internal static class Program
 
         var form = new MainForm(args);
         PerfLog.Mark("MainForm を生成");
-        Application.Run(form);
+        Application.Run(new MainFormContext(form));
         SettingsService.Save(Settings);
+    }
+
+    /// <summary>
+    /// 最後のウィンドウが閉じるまでアプリを動かし続ける（v0.11.0 でタブの切り離しを入れ、1 つのプロセスで
+    /// 複数のウィンドウを開くようになったため。既定では最初のウィンドウを閉じた時点で全部終わる。FB-33）。
+    /// </summary>
+    private sealed class MainFormContext(MainForm first) : ApplicationContext(first)
+    {
+        protected override void OnMainFormClosed(object? sender, EventArgs e)
+        {
+            if (Application.OpenForms.OfType<MainForm>().FirstOrDefault(f => f != sender) is { } next) MainForm = next;
+            else base.OnMainFormClosed(sender, e);
+        }
     }
 }

@@ -52,6 +52,7 @@
       <li><a href="#fb29">FB-29：「プログラムから開く」の候補を .txt 以外にも広げる（v0.10.4）</a></li>
       <li><a href="#fb30">FB-30：Ctrl+Z で取り消す単位がおかしい（v0.10.5）</a></li>
       <li><a href="#fb32">FB-31・32：右クリックの「MemoPad で開く」と .bat（v0.10.5）、署名の申請と最初の階層の見送り</a></li>
+      <li><a href="#fb33">FB-33：タブをドラッグして別ウィンドウに切り離す（v0.11.0）</a></li>
       <li><a href="#notes">つまずいた点のメモ</a></li>
     </ol>
   </div>
@@ -192,6 +193,15 @@
   </table>
   </div>
   <p>FB-30 は、Scintilla が続けて打った文字を 1 つの単位にまとめるためで、メモ帳と同じく「単語とその後ろの空白」ごと、日本語は確定ごとに区切るようにした（<a href="#fb30">25 節</a>）。FB-31 は、.bat は v0.10.4 で候補に入れていたが、Windows が .bat の右クリックに「プログラムから開く」自体を出さなかった。FB-32 の「MemoPad で開く」で開けるようにした。Windows 11 で最初の階層に出すには信頼された証明書での署名が要るので、まず「その他のオプションを確認」の中に出し、並行して無料のコード署名（SignPath Foundation）を申請した。審査は知名度の条件で通らず、ユーザーと相談のうえ、最初の階層は見送った（<a href="#fb32">26 節</a>）。</p>
+
+  <p>15 回目のフィードバック（2026-12-13、v0.10.5 をしばらく使って）。</p>
+  <div class="table-wrap">
+  <table>
+    <tr><th>番号</th><th>種類</th><th>内容</th><th>対応版</th><th>状態</th></tr>
+    <tr><td>FB-33</td><td>機能追加</td><td>タブを複数開いたとき、タブの頭をドラッグ＆ドロップして別ウィンドウになるようにしたい</td><td>v0.11.0</td><td><span class="tag must">対応済み</span>（確認待ち）</td></tr>
+  </table>
+  </div>
+  <p>FB-33 は、step1 でメモ帳の機能として挙げていたのに、step2 の実装から漏れていたもの。並べ替えと、切り離したタブを元のウィンドウへ戻す操作も合わせて入れた（<a href="#fb33">27 節</a>）。</p>
 
   <p>FB-9 は <code>src/memopad/memopad.ico</code> を差し替え（アイコンを描いていた <code>docs/tools/make-icon.ps1</code> は不要になったので削除）、インストーラにも <code>SetupIconFile</code> で同じアイコンを付けた。タイトル行の左端のアイコンは exe から取り出しているので自動で変わる。FB-10 はリポジトリ直下に README.md、<code>docs/index.html</code> に紹介ページを置き、GitHub Pages で main ブランチの <code>/docs</code> を公開した（紹介ページ：<a href="https://mrgarita.github.io/memopad/">mrgarita.github.io/memopad</a>、備忘録はその下の <code>site/</code>）。インストーラは GitHub Releases に置く。</p>
 
@@ -2040,7 +2050,89 @@ case WM_EXITSIZEMOVE:             // 放した
   <p>E なら無料で最初の階層に出せるが、そうなるのは Store から入れた人だけで、作業と保守の手間に見合わない。ユーザーと相談のうえ、<strong>最初の階層は見送り</strong>とし、FB-32 は v0.10.5 の「その他のオプションを確認」の中に出す形で完了とした。
   GitHub Actions のワークフローと <code>.signpath/</code> の控えは、再申請のときのために残す。<a href="../../code-signing-policy.html">Code signing policy のページ</a>は、リリースの説明からリンクしているので、「今は署名していない」ことを書き足して残した。</p>
 
-  <h2 id="notes">27. つまずいた点のメモ</h2>
+  <h2 id="fb33">27. FB-33：タブをドラッグして別ウィンドウに切り離す（v0.11.0）</h2>
+  <p>「タブを複数開いたとき、タブの頭をドラッグ＆ドロップして別ウィンドウになるようにしたい。あたりまえの機能かもしれない」との要望。
+  確かめると、step1 のメモ帳の機能一覧に「ドラッグで並べ替え、別ウィンドウへ切り離しができる」と書いてあったのに、step2 の仕分け表が「タブを開く・閉じる・切り替える」までしか挙げておらず、実装から漏れていた。
+  メモ帳にある機能なので、切り離しと合わせて並べ替えも入れ、切り離したタブを元のウィンドウへ戻せるようにした。</p>
+
+  <h3>27.1 できるようになったこと</h3>
+  <div class="table-wrap">
+  <table>
+    <tr><th>操作</th><th>結果</th></tr>
+    <tr><td>タブをつかんで、並びの中で左右に動かす</td><td>並べ替え。隣のタブの中央を越えたところで入れ替わる</td></tr>
+    <tr><td>タブをつかんで、並びの外へ引き出す</td><td>その場で別ウィンドウになり、つかんだままマウスに付いてくる。放した場所に置かれる</td></tr>
+    <tr><td>切り離したウィンドウのタブを、別のウィンドウのタブの並びに重ねる</td><td>そのウィンドウのタブになる。離せばまた別ウィンドウに戻る（放すまで何度でもやり直せる）</td></tr>
+    <tr><td>タブが 1 つだけのウィンドウで、タブをつかんで動かす</td><td>ウィンドウごと動く</td></tr>
+    <tr><td>途中で <kbd>Esc</kbd></td><td>取りやめて、元のウィンドウの元の順番に戻る</td></tr>
+  </table>
+  </div>
+  <figure>
+    <img src="../img/step3/fb33-reorder.png" alt="3 つのタブのうち「日記.txt」をつかみ、「会議の議事録.txt」の左へ動かしているところ。タブがマウスに付いて動いている" loading="lazy">
+    <figcaption>図 27-1：並べ替え。つかんだタブがマウスに付いて動く（撮影に写らないマウス ポインターは描き足した。以下同じ）</figcaption>
+  </figure>
+  <figure>
+    <img src="../img/step3/fb33-tearoff.png" alt="「会議の議事録.txt」のタブを引き出し、別のウィンドウになってマウスに付いてきているところ。元のウィンドウには残りの 2 つのタブがある" loading="lazy">
+    <figcaption>図 27-2：切り離し。並びの外へ引き出した時点で別ウィンドウになる。大きさとズームは元のウィンドウと同じ</figcaption>
+  </figure>
+  <figure>
+    <img src="../img/step3/fb33-dock.png" alt="切り離した「会議の議事録.txt」を元のウィンドウのタブの並びに重ね、先頭に入りかけているところ" loading="lazy">
+    <figcaption>図 27-3：元のウィンドウへ戻す。重ねた時点で並びに入るので、どこに入るかを見てから放せる</figcaption>
+  </figure>
+
+  <h3>27.2 メモ帳の動きと、変えたところ</h3>
+  <p>手元のメモ帳（11.2609）で試すと、ドラッグ中はつかんだタブが薄くなるだけで、<strong>ウィンドウの中（本文の上）で放しても切り離されなかった</strong>（ウィンドウの外で放した場合は試していない）。
+  同じにすると、最大化しているときは「外」が無いので切り離せない。そこで MemoPad は、ブラウザーと同じく「タブの並びから離れたら、その場で別ウィンドウにする」動きにした。
+  並びの上下 24 px（論理）までは並べ替えとして扱い、横に動かすときの手ぶれでは切り離さない。</p>
+
+  <h3>27.3 仕組み：エディタを実体ごと移し、あとは Windows の「ウィンドウの移動」に任せる</h3>
+  <figure>
+    <svg viewBox="0 0 720 250" width="100%" style="max-width:720px;display:block;margin:0 auto" role="img" aria-label="タブの切り離しの流れ。エディタを新しいウィンドウへ付け替え、Windows の移動処理に引き継ぎ、重なった先のウィンドウへ出し入れする">
+      <style>.f33{font:13px "Yu Gothic UI","Meiryo",sans-serif;fill:#1f2328}.f33s{font:11px "Yu Gothic UI","Meiryo",sans-serif;fill:#59636e}.f33b{fill:#fff;stroke:#0b5cad;stroke-width:1.5}.f33g{fill:#eef5ec;stroke:#4c8a3f;stroke-width:1.5}.f33a{stroke:#59636e;stroke-width:1.5;fill:none}</style>
+      <defs><marker id="f33m" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8z" fill="#59636e"/></marker></defs>
+      <rect x="10" y="30" width="150" height="62" rx="6" class="f33b"/><text x="22" y="54" class="f33">並びの中で動かす</text><text x="22" y="74" class="f33s">タブの順番を入れ替える</text>
+      <rect x="200" y="30" width="200" height="62" rx="6" class="f33b"/><text x="212" y="54" class="f33">新しいウィンドウを作る</text><text x="212" y="74" class="f33s">エディタ（HWND）の親を付け替え</text>
+      <rect x="440" y="30" width="270" height="62" rx="6" class="f33b"/><text x="452" y="54" class="f33">Windows の移動処理（SC_MOVE）</text><text x="452" y="74" class="f33s">マウスに付いて動く・端へのスナップも効く</text>
+      <path d="M160 61h36" class="f33a" marker-end="url(#f33m)"/><path d="M400 61h36" class="f33a" marker-end="url(#f33m)"/><text x="152" y="22" class="f33s">24 px より離れたら</text>
+      <rect x="440" y="150" width="270" height="62" rx="6" class="f33g"/><text x="452" y="174" class="f33">重なった先のウィンドウにタブを入れる</text><text x="452" y="194" class="f33s">動かしているウィンドウは透明にしておく</text>
+      <path d="M520 92v54" class="f33a" marker-end="url(#f33m)"/><text x="436" y="124" class="f33s">重なったら</text>
+      <path d="M630 150v-54" class="f33a" marker-end="url(#f33m)"/><text x="638" y="124" class="f33s">離れたら</text>
+      <rect x="130" y="150" width="270" height="62" rx="6" class="f33b"/><text x="142" y="174" class="f33">放した：空になったウィンドウを閉じる</text><text x="142" y="194" class="f33s">Esc：元のウィンドウの元の順番へ戻す</text>
+      <path d="M440 181h-36" class="f33a" marker-end="url(#f33m)"/>
+    </svg>
+    <figcaption>図 27-4：切り離してから放すまで</figcaption>
+  </figure>
+  <ul>
+    <li><strong>切り離したウィンドウは同じプロセスの中に作る。</strong>本文のエディタ（Scintilla）の親ウィンドウを付け替えるだけで移せるので、<strong>元に戻す（Ctrl+Z）の履歴、カーソルの位置、未保存の印がそのまま残る</strong>。ファイルを読み直さないので、大きさにも左右されない。</li>
+    <li><strong>ボタンを押したままの状態で、Windows の「ウィンドウの移動」を始める</strong>（<code>WM_SYSCOMMAND</code> の <code>SC_MOVE | HTCAPTION</code>）。移動そのものは Windows に任せられるので、画面の端へのスナップも普通のウィンドウと同じように効き、v0.10.1 で入れた「移動中は折り返しの計算を止める」対策（<a href="#fb21">16 節</a>）もそのまま働く。</li>
+    <li><strong>重なった先は、手前から順に見て最初に当たったウィンドウで決める。</strong>ほかのウィンドウに隠れて見えないタブの並びには入らない。</li>
+    <li><strong>最後のウィンドウを閉じるまでプロセスを続ける。</strong>Windows Forms は既定で、最初のウィンドウを閉じた時点で全体が終わる。<code>ApplicationContext</code> を差し替え、残っているウィンドウがあれば続けるようにした（そうしないと、切り離したウィンドウが未保存の確認も無しに消える）。</li>
+    <li><strong>フォント・色・折り返し・テーマなどは、同じプロセスの全ウィンドウにそろえて反映する。</strong>設定を共有しているので、片方だけ変えるとメニューのチェックと実際の状態が食い違う。</li>
+  </ul>
+
+  <h3>27.4 確かめている途中で見つけて直したこと</h3>
+  <ul>
+    <li><strong>切り離したあと、元のウィンドウに戻ると文字が打てなかった。</strong>フォーカスのあったエディタがいなくなり、残ったタブにフォーカスの行き先が記録されていなかった。新しいウィンドウを出す前に、残ったタブへ移しておくようにした。</li>
+    <li><strong>つかんだ場所が、マウスから 20〜40 px ずれることがあった。</strong>Windows の移動処理が起点にするのは「今のマウスの位置」ではなく「最後に受け取ったメッセージの時点の位置」だった。ウィンドウを置く位置を <code>Cursor.Position</code> から <code>GetMessagePos</code> で計算するように変えて、ずれは 0 になった。</li>
+    <li><strong>引き出した瞬間に放すと、切り離されないことがあった。</strong>確認スクリプトが <code>SetCursorPos</code> でマウスの位置を直接動かした直後に放すと、最後の移動がタブに届かないまま終わっていた。本物のマウスと同じ入力イベントで動かせば、放すまで 0〜150 ms のどれでも切り離せたので、ふだんの操作では起きない。遠隔操作ソフトなどではありうるので、放した位置でも判定するようにした。はじめは「放したかどうかの判定の誤り」と考えて直したが効かず、判定方式を変えた版と比べて違いが無いと分かったので取り消した。</li>
+    <li><strong>戻す先を線で示す方式は分かりにくかった。</strong>はじめは、動かしているウィンドウを半透明にして、入る位置に縦の線を出していた。実際に撮ってみると 2 つのウィンドウの文字が混ざって読めない。付け替えが 50 ms ほどで済むと分かったので、重ねた時点で本当に並びへ入れる方式に変えた。</li>
+  </ul>
+
+  <h3>27.5 確かめたこと</h3>
+  <p>本物のマウス操作でタブを動かす確認スクリプト（<code>docs/tools/test-tabdrag.ps1</code>）を作り、並べ替え・切り離し・戻す・Esc・最大化中・隠れたウィンドウ・ドラッグ中に <kbd>Ctrl</kbd>+<kbd>W</kbd>・終了の仕方など 37 項目を、発行版でくり返し確かめた（すべて OK）。編集まわりの確認（<code>test-editing.ps1</code>、10 項目）も変わらず OK。</p>
+  <div class="table-wrap">
+  <table>
+    <tr><th>計測（v0.11.0 の発行版）</th><th>小さなファイル</th><th>13.4 MB・12 万行<br>（開いた直後）</th><th>13.4 MB・12 万行<br>（折り返しの計算後）</th></tr>
+    <tr><td>引き出してから、ウィンドウが出るまで</td><td class="center">52 ms</td><td class="center">50 ms</td><td class="center">56 ms</td></tr>
+    <tr><td>マウスを動かしてから、ウィンドウが付いてくるまで（30 回の中央値）</td><td class="center">4.2 ms</td><td class="center">3.9 ms</td><td class="center">4.3 ms</td></tr>
+  </table>
+  </div>
+  <p>起動時間は変わらない（ウィンドウ表示の中央値：v0.10.5 は 281 ms、v0.11.0 は 269〜271 ms。11 回ずつ、交互に 2 回）。</p>
+
+  <h3>27.6 できないこと</h3>
+  <p>タブを行き来できるのは、<strong>同じプロセスのウィンドウどうし</strong>（タブを切り離してできたウィンドウと、その元のウィンドウ）だけ。
+  「新しいウィンドウ」（<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd>）や、エクスプローラーから別々に開いた MemoPad は別のプロセスなので、そのタブの並びに重ねても入らない（切り離したウィンドウのまま、そこに置かれる）。</p>
+
+  <h2 id="notes">28. つまずいた点のメモ</h2>
   <ul>
     <li><strong>体感の遅さは、まず数値にする。</strong>アプリ内部のログだけ見ると「速い」と結論しかねなかった。画面のピクセルが変わるまでを別プロセスから測って初めて、メモ帳との差（19 ms 対 50 ms）が見えた。</li>
     <li><strong>PowerShell 5.1 は <code>$null</code> を文字列引数に渡すと空文字になる。</strong><code>FindWindow($null, "title")</code> がクラス名 "" で検索して失敗した。<code>[NullString]::Value</code> を渡す。</li>
@@ -2080,6 +2172,9 @@ case WM_EXITSIZEMOVE:             // 放した
     <li><strong>Windows 11 の右クリックの最初の階層は、パッケージの項目だけ。</strong>レジストリの <code>shell</code> に書いた項目は「その他のオプションを確認」の中に入る。VS Code も最初の階層に出すために、署名付きのスパース パッケージを別に登録している。</li>
     <li><strong>.NET の製品バージョンには、既定でコミット番号が付く。</strong>.NET 8 以降の SDK は、Git のリポジトリでビルドすると <code>InformationalVersion</code> に <code>+&lt;コミット番号&gt;</code> を足す。ファイルのプロパティの「製品バージョン」が <code>0.10.5+c80201d…</code> になり、署名の条件「製品バージョンをそろえる」に合わなかった。<code>IncludeSourceRevisionInInformationalVersion</code> を false にして外す。</li>
     <li><strong>PowerShell はレジストリのパスの <code>*</code> もワイルドカードとして扱う。</strong><code>Test-Path 'HKCU:\Software\Classes\*\shell'</code> は、すべての種類の <code>shell</code> キーに一致してしまう。<code>*</code> というキーそのものを調べるときは <code>-LiteralPath</code> を使う。</li>
+    <li><strong>プログラムから始めたウィンドウの移動は、<code>GetMessagePos</code> の位置が起点になる。</strong><code>SC_MOVE | HTCAPTION</code> を送ると、Windows は「最後に受け取ったメッセージの時点のマウスの位置」からの差でウィンドウを動かす。<code>GetCursorPos</code> で合わせて置くと、処理待ちの間に動いた分だけずれる。</li>
+    <li><strong>マウスやキーボードを動かす確認は、利用者の入力がとぎれてから始める。</strong>メモ帳を調べるために前面に出したら、ちょうど打っていた文字がメモ帳に入ってしまった。<code>GetLastInputInfo</code> で入力が一定時間とぎれるのを待ち、途中でマウスが動かされたら中断するようにした。</li>
+    <li><strong>洗い出した機能は、仕分け表に 1 つずつ写す。</strong>step1 の一覧には「並べ替え・切り離し」があったのに、仕分け表では「タブ（複数ファイル）」の 1 行にまとめたため、実装から漏れたことに 3 か月気づかなかった。</li>
   </ul>
 </main>
 <footer class="site">

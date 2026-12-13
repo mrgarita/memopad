@@ -142,6 +142,7 @@ internal sealed class TabButton : Button
     private bool _selected;
     private Font? _font;
     private int _fontDpi;
+    private Point? _pressedAt;
 
     public TabButton(DocumentTab tab)
     {
@@ -168,6 +169,15 @@ internal sealed class TabButton : Button
 
     /// <summary>×または中クリックで閉じる要求。</summary>
     public event Action<DocumentTab>? CloseRequested;
+
+    /// <summary>左ボタンを押したまま動かした（引数は、押した位置＝タブ内の座標と、今のマウスの位置＝画面の座標）。</summary>
+    public event Action<TabButton, Point, Point>? Dragging;
+
+    /// <summary>ドラッグが終わった（ボタンを放した、またはマウスを受け取れなくなった）。</summary>
+    public event Action<TabButton>? DragEnded;
+
+    /// <summary>ボタンを押したままでも、これ以上 <see cref="Dragging"/> を上げない（別ウィンドウへの切り離しを始めたとき）。</summary>
+    public void StopDragging() => _pressedAt = null;
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool Selected
@@ -245,12 +255,33 @@ internal sealed class TabButton : Button
     protected override void OnMouseDown(MouseEventArgs e)
     {
         // 押した時点で切り替える（メモ帳やブラウザと同じ操作感）
-        if (e.Button == MouseButtons.Left) Selecting?.Invoke(Tab);
+        if (e.Button == MouseButtons.Left)
+        {
+            _pressedAt = e.Location;
+            Selecting?.Invoke(Tab);
+        }
         base.OnMouseDown(e);
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        if (e.Button == MouseButtons.Left && _pressedAt is { } grab) Dragging?.Invoke(this, grab, PointToScreen(e.Location));
+        base.OnMouseMove(e);
+    }
+
+    protected override void OnMouseCaptureChanged(EventArgs e)
+    {
+        // ボタンを放したときも、途中でマウスを取り上げられたとき（別のウィンドウが前面に出たなど）もここを通る
+        base.OnMouseCaptureChanged(e);
+        if (Capture) return;
+        _pressedAt = null;
+        DragEnded?.Invoke(this);
     }
 
     protected override void OnMouseUp(MouseEventArgs e)
     {
+        // 放す直前の移動が届いていないことがある（遠隔操作ソフトなどがマウスの位置を直接動かした場合）ので、放した位置でも見る
+        if (e.Button == MouseButtons.Left && _pressedAt is { } grab) Dragging?.Invoke(this, grab, PointToScreen(e.Location));
         // 中クリックでタブを閉じる（ブラウザと同じ操作感）
         if (e.Button == MouseButtons.Middle && ClientRectangle.Contains(e.Location)) CloseRequested?.Invoke(Tab);
         base.OnMouseUp(e);
@@ -296,6 +327,11 @@ public sealed class TitleBar : Control
     private Icon? _appIcon;
     private bool _maximized;
 
+    // タブのドラッグ（並べ替え・切り離し）。動かしていないときは _dragButton が null
+    private TabButton? _dragButton;
+    private int _dragLeft;         // 動かしているタブの左端（マウスに付いていく）
+    private int _dragStartIndex;   // 動かし始めたときの順番（Esc で戻す先）
+
     public TitleBar()
     {
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
@@ -324,6 +360,15 @@ public sealed class TitleBar : Control
 
     /// <summary>タブの×（または中クリック）で閉じる要求。</summary>
     public event Action<DocumentTab>? TabCloseRequested;
+
+    /// <summary>ドラッグでタブの順番が変わった（引数はタブと新しい順番）。</summary>
+    public event Action<DocumentTab, int>? TabReordered;
+
+    /// <summary>
+    /// タブが並びの外へ引き出された（引数はタブと、つかんだ位置＝タブ内の座標）。
+    /// タブが 1 つしか無いウィンドウでは、動かし始めた時点で上げる（ウィンドウごと動かす）。
+    /// </summary>
+    public event Action<DocumentTab, Point>? TabDraggedOut;
 
     public event Action? NewTabRequested;
     public event Action? MinimizeRequested;
@@ -387,6 +432,7 @@ public sealed class TitleBar : Control
         {
             if (tabs.Contains(_tabButtons[i].Tab)) continue;
             var old = _tabButtons[i];
+            if (old == _dragButton) _dragButton = null;
             _tabButtons.RemoveAt(i);
             Controls.Remove(old);
             old.Dispose();
@@ -398,6 +444,8 @@ public sealed class TitleBar : Control
             var button = new TabButton(tab) { Palette = _palette };
             button.Selecting += t => TabSelected?.Invoke(t);
             button.CloseRequested += t => TabCloseRequested?.Invoke(t);
+            button.Dragging += OnTabDragging;
+            button.DragEnded += OnTabDragEnded;
             _tabButtons.Add(button);
             Controls.Add(button);
         }
@@ -421,7 +469,132 @@ public sealed class TitleBar : Control
         LayoutTabs();
     }
 
+    // =====================================================================
+    // タブのドラッグ：並びの中なら並べ替え、外へ引き出したら別ウィンドウ（v0.11.0。FB-33）
+    // =====================================================================
+
+    /// <summary>タブを動かしている最中か（Esc で取りやめるかの判定に使う）。</summary>
+    public bool IsDraggingTab => _dragButton is not null;
+
+    /// <summary>タブの位置（このコントロール内の座標）。</summary>
+    public Rectangle GetTabBounds(DocumentTab tab) =>
+        _tabButtons.FirstOrDefault(b => b.Tab == tab)?.Bounds ?? Rectangle.Empty;
+
+    /// <summary>左端を <paramref name="left"/>（このコントロール内の x 座標）に置いたタブが、左から何番目に入るか。</summary>
+    public int GetDropIndex(int left) => IndexAt(left, except: null);
+
+    /// <summary>ほかのウィンドウから運ばれてきたタブを、左端が <paramref name="left"/> に来るように置き、順番も合わせる。</summary>
+    public void DragTabTo(DocumentTab tab, int left)
+    {
+        if (_tabButtons.FirstOrDefault(b => b.Tab == tab) is not { } button) return;
+        if (_dragButton != button) BeginTabDrag(button);
+        FollowMouse(left);
+    }
+
+    /// <summary>運んでいたタブを、決まった順番の位置に収める。</summary>
+    public void EndTabDrag()
+    {
+        _dragButton = null;
+        LayoutTabs();
+    }
+
+    /// <summary>動かしている途中のタブを元の順番に戻す（Esc）。</summary>
+    public void CancelTabDrag()
+    {
+        if (_dragButton is not { } button) return;
+        var index = _dragStartIndex;
+        button.StopDragging();
+        EndTabDrag();
+        TabReordered?.Invoke(button.Tab, index);
+    }
+
+    private void OnTabDragging(TabButton button, Point grab, Point screen)
+    {
+        var p = PointToClient(screen);
+        if (_dragButton is null)
+        {
+            // クリックのときのわずかな手ぶれでは動かさない
+            var moved = new Size(p.X - button.Left - grab.X, p.Y - button.Top - grab.Y);
+            if (Math.Abs(moved.Width) < S(5) && Math.Abs(moved.Height) < S(5)) return;
+            _tip.Hide(button);   // ファイルのパスの吹き出しが出たまま残らないようにする
+            if (_tabButtons.Count == 1)
+            {
+                // 並べ替える相手がいないので、ウィンドウごと動かす
+                button.StopDragging();
+                TabDraggedOut?.Invoke(button.Tab, grab);
+                return;
+            }
+            BeginTabDrag(button);
+        }
+
+        // タイトル行から少し離れるまでは並べ替えとして扱う（横に動かすときの上下のぶれを許す）
+        if (!IsNearTabs(screen))
+        {
+            button.StopDragging();
+            EndTabDrag();
+            TabDraggedOut?.Invoke(button.Tab, grab);
+            return;
+        }
+        FollowMouse(p.X - grab.X);
+    }
+
+    private void OnTabDragEnded(TabButton button)
+    {
+        if (_dragButton == button) EndTabDrag();
+    }
+
+    /// <summary>画面上の位置が、タイトル行かそのすぐ近く（24 px 以内）にあるか。</summary>
+    public bool IsNearTabs(Point screen)
+    {
+        var strip = ClientRectangle;
+        strip.Inflate(S(24), S(24));
+        return strip.Contains(PointToClient(screen));
+    }
+
+    private void BeginTabDrag(TabButton button)
+    {
+        _dragButton = button;
+        _dragStartIndex = _tabButtons.IndexOf(button);
+        button.BringToFront();
+    }
+
+    /// <summary>動かしているタブの左端を <paramref name="left"/> に置き、ほかのタブの中央を越えたら順番を入れ替える。</summary>
+    private void FollowMouse(int left)
+    {
+        if (_dragButton is not { } button) return;
+        _dragLeft = left;
+        var index = IndexAt(left, except: button);
+        if (index != _tabButtons.IndexOf(button)) TabReordered?.Invoke(button.Tab, index);
+        LayoutTabs();
+    }
+
+    /// <summary>
+    /// 左から何番目に入るか。<paramref name="except"/>（動かしているタブ）を除いて詰めて並べたとき、中央が
+    /// <paramref name="x"/> より左にあるタブを数える。今の並び順によらないので、幅の違うタブを入れ替えても
+    /// 行ったり来たりしない。
+    /// </summary>
+    private int IndexAt(int x, TabButton? except)
+    {
+        var index = 0;
+        var left = TabsLeft;
+        foreach (var b in _tabButtons)
+        {
+            if (b == except) continue;
+            left += S(TabGap);
+            if (left + b.Width / 2 >= x) break;
+            left += b.Width;
+            index++;
+        }
+        return index;
+    }
+
     private int S(int v) => (int)Math.Round(v * DeviceDpi / 96.0);
+
+    /// <summary>タブどうしのすき間（論理 px）。</summary>
+    private const int TabGap = 4;
+
+    /// <summary>タブを並べ始める位置（アプリ アイコンの右）。</summary>
+    private int TabsLeft => S(12) + S(16) + S(4);
 
     protected override void OnResize(EventArgs e)
     {
@@ -448,10 +621,10 @@ public sealed class TitleBar : Control
 
         var tabH = S(34);
         var tabTop = Height - tabH;
-        var gap = S(4);
+        var gap = S(TabGap);
         var plusW = S(30);
         var plusH = S(28);
-        var x = S(12) + S(16) + S(4);
+        var x = TabsLeft;
         var avail = right - capW * 3 - x - (gap + plusW) - S(8);
 
         var widths = new int[_tabButtons.Count];
@@ -472,8 +645,15 @@ public sealed class TitleBar : Control
         for (var i = 0; i < _tabButtons.Count; i++)
         {
             x += gap;
-            _tabButtons[i].SetBounds(x, tabTop, widths[i], tabH);
+            // 動かしている途中のタブの場所は空けておき、タブ自体はあとでマウスの位置に置く
+            if (_tabButtons[i] != _dragButton) _tabButtons[i].SetBounds(x, tabTop, widths[i], tabH);
             x += widths[i];
+        }
+        if (_dragButton is not null)
+        {
+            var width = widths[_tabButtons.IndexOf(_dragButton)];
+            var first = TabsLeft + gap;
+            _dragButton.SetBounds(Math.Clamp(_dragLeft, first, Math.Max(first, x - width)), tabTop, width, tabH);
         }
         _newTabButton.SetBounds(x + gap, tabTop + (tabH - plusH) / 2, plusW, plusH);
     }
