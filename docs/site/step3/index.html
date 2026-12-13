@@ -200,10 +200,10 @@
   <table>
     <tr><th>番号</th><th>種類</th><th>内容</th><th>対応版</th><th>状態</th></tr>
     <tr><td>FB-33</td><td>機能追加</td><td>タブを複数開いたとき、タブの頭をドラッグ＆ドロップして別ウィンドウになるようにしたい</td><td>v0.11.0</td><td><span class="tag must">対応済み</span></td></tr>
-    <tr><td>FB-34</td><td>不具合</td><td>切り離したウィンドウどうしを Windows の機能で左右に並べると、境目の線が見えず分かりにくい</td><td>v0.11.1</td><td><span class="tag must">対応済み</span>（確認待ち）</td></tr>
+    <tr><td>FB-34</td><td>不具合</td><td>切り離したウィンドウどうしを Windows の機能で左右に並べると、境目の線が見えず分かりにくい</td><td>v0.11.1</td><td><span class="tag must">対応済み</span></td></tr>
   </table>
   </div>
-  <p>FB-33 は、step1 でメモ帳の機能として挙げていたのに、step2 の実装から漏れていたもの。並べ替えと、切り離したタブを元のウィンドウへ戻す操作も合わせて入れた（<a href="#fb33">27 節</a>）。FB-34 は、FB-33 の確認（機能は問題なし）のときに見つかったもの。並べたときに Windows が引く線が MemoPad には出ていなかったので、同じ線を自分で引くようにした（<a href="#fb34">28 節</a>）。</p>
+  <p>FB-33 は、step1 でメモ帳の機能として挙げていたのに、step2 の実装から漏れていたもの。並べ替えと、切り離したタブを元のウィンドウへ戻す操作も合わせて入れた（<a href="#fb33">27 節</a>）。FB-34 は、FB-33 の確認（機能は問題なし）のときに見つかったもの。並べたときに Windows が引く線が MemoPad には出ていなかったので、同じ線を自分で引くようにした（<a href="#fb34">28 節</a>）。どちらも確認が済み、2026-12-13 に v0.11.1 を公開した（v0.11.0 は単独では公開しない）。</p>
 
   <p>FB-9 は <code>src/memopad/memopad.ico</code> を差し替え（アイコンを描いていた <code>docs/tools/make-icon.ps1</code> は不要になったので削除）、インストーラにも <code>SetupIconFile</code> で同じアイコンを付けた。タイトル行の左端のアイコンは exe から取り出しているので自動で変わる。FB-10 はリポジトリ直下に README.md、<code>docs/index.html</code> に紹介ページを置き、GitHub Pages で main ブランチの <code>/docs</code> を公開した（紹介ページ：<a href="https://mrgarita.github.io/memopad/">mrgarita.github.io/memopad</a>、備忘録はその下の <code>site/</code>）。インストーラは GitHub Releases に置く。</p>
 
