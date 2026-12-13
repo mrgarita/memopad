@@ -171,6 +171,7 @@ public sealed partial class MainForm : Form
     private const int WM_ENTERSIZEMOVE = 0x0231;
     private const int WM_EXITSIZEMOVE = 0x0232;
     private const int WM_MOVING = 0x0216;
+    private const int WM_WINDOWPOSCHANGED = 0x0047;
     private const int WM_SETTINGCHANGE = 0x001A;
     private const int SPI_SETCARETWIDTH = 0x2007;
     private const int HTCAPTION = 2;
@@ -213,6 +214,7 @@ public sealed partial class MainForm : Form
             // タブをつかんで動かしているウィンドウが、ほかのウィンドウのタブの並びに重なったかを見る（FB-33）
             case WM_MOVING when _movingByTab:
                 DockOrUndock(Cursor.Position);
+                AlignMoveToTab(m.LParam);
                 break;
 
             // Windows の「テキスト カーソルの太さ」が変わったら本文のキャレットにも反映する（FB-23）。
@@ -238,6 +240,12 @@ public sealed partial class MainForm : Form
                     Marshal.StructureToPtr(rc, m.LParam, false);
                 }
                 m.Result = IntPtr.Zero;
+                return;
+
+            // 左右に並べた（スナップした）とき、戻したときに、境目の線を出し入れする（FB-34）
+            case WM_WINDOWPOSCHANGED:
+                base.WndProc(ref m);
+                UpdateArrangedBorder();
                 return;
 
             case WM_NCHITTEST:
@@ -277,7 +285,7 @@ public sealed partial class MainForm : Form
             if (left) return HTLEFT;
             if (right) return HTRIGHT;
         }
-        if (p.Y >= 0 && p.Y < _titleBar.Height && p.X >= 0 && p.X < w)
+        if (p.Y >= 0 && p.Y < _titleBar.Bottom && p.X >= 0 && p.X < w)
         {
             // タブやボタンの上は通常のクリックとして扱う（0 を返すと既定の判定＝HTCLIENT になる）
             return _titleBar.HasInteractiveChildAt(_titleBar.PointToClient(PointToScreen(p))) ? 0 : HTCAPTION;
@@ -290,6 +298,50 @@ public sealed partial class MainForm : Form
     /// 子コントロールが <see cref="ChromeHitTest"/> から呼び、true なら当たり判定を親（このフォーム）へ譲る。
     /// </summary>
     internal bool IsWindowFrameAt(Point clientPoint) => HitTestChrome(clientPoint) != 0;
+
+    // =====================================================================
+    // 並べたとき（スナップ）の境目の線
+    // =====================================================================
+
+    /// <summary>並べたときの線の色。標準の枠を持つウィンドウに Windows が引く線と同じ（ライト・ダークとも）。</summary>
+    private static readonly Color ArrangedBorderColor = Color.FromArgb(0x75, 0x75, 0x75);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowArranged(IntPtr hwnd);
+
+    /// <summary>画面の半分や 1/4 に並べた状態か（Windows 10 の 1903 より前にはこの API が無いので、いつも false）。</summary>
+    private bool IsArranged()
+    {
+        try
+        {
+            return IsHandleCreated && IsWindowArranged(Handle);
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 並べている間だけ、ウィンドウの四辺に線を引く。
+    /// ふだんの薄い線は Windows（DWM）が縁に重ねて描いているが、並べた状態では標準の枠の部分にだけ引く。
+    /// 標準の枠を外している MemoPad には何も描かれず、隣のウィンドウとの境目が分からなかった（FB-34）。
+    /// 中身は子コントロールが覆っているので、線の太さだけ内側に寄せて、空いた縁を OnPaint で塗る。
+    /// </summary>
+    private void UpdateArrangedBorder()
+    {
+        var padding = IsArranged() ? new Padding(S(1)) : Padding.Empty;
+        if (Padding == padding) return;
+        Padding = padding;
+        Invalidate();
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        // 子コントロールの覆っていない縁だけが見える
+        if (Padding != Padding.Empty) e.Graphics.Clear(ArrangedBorderColor);
+    }
 
     private void ToggleMaximize() =>
         WindowState = WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized;

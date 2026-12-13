@@ -53,6 +53,7 @@
       <li><a href="#fb30">FB-30：Ctrl+Z で取り消す単位がおかしい（v0.10.5）</a></li>
       <li><a href="#fb32">FB-31・32：右クリックの「MemoPad で開く」と .bat（v0.10.5）、署名の申請と最初の階層の見送り</a></li>
       <li><a href="#fb33">FB-33：タブをドラッグして別ウィンドウに切り離す（v0.11.0）</a></li>
+      <li><a href="#fb34">FB-34：左右に並べたとき、ウィンドウの境目が分からない（v0.11.1）</a></li>
       <li><a href="#notes">つまずいた点のメモ</a></li>
     </ol>
   </div>
@@ -198,10 +199,11 @@
   <div class="table-wrap">
   <table>
     <tr><th>番号</th><th>種類</th><th>内容</th><th>対応版</th><th>状態</th></tr>
-    <tr><td>FB-33</td><td>機能追加</td><td>タブを複数開いたとき、タブの頭をドラッグ＆ドロップして別ウィンドウになるようにしたい</td><td>v0.11.0</td><td><span class="tag must">対応済み</span>（確認待ち）</td></tr>
+    <tr><td>FB-33</td><td>機能追加</td><td>タブを複数開いたとき、タブの頭をドラッグ＆ドロップして別ウィンドウになるようにしたい</td><td>v0.11.0</td><td><span class="tag must">対応済み</span></td></tr>
+    <tr><td>FB-34</td><td>不具合</td><td>切り離したウィンドウどうしを Windows の機能で左右に並べると、境目の線が見えず分かりにくい</td><td>v0.11.1</td><td><span class="tag must">対応済み</span>（確認待ち）</td></tr>
   </table>
   </div>
-  <p>FB-33 は、step1 でメモ帳の機能として挙げていたのに、step2 の実装から漏れていたもの。並べ替えと、切り離したタブを元のウィンドウへ戻す操作も合わせて入れた（<a href="#fb33">27 節</a>）。</p>
+  <p>FB-33 は、step1 でメモ帳の機能として挙げていたのに、step2 の実装から漏れていたもの。並べ替えと、切り離したタブを元のウィンドウへ戻す操作も合わせて入れた（<a href="#fb33">27 節</a>）。FB-34 は、FB-33 の確認（機能は問題なし）のときに見つかったもの。並べたときに Windows が引く線が MemoPad には出ていなかったので、同じ線を自分で引くようにした（<a href="#fb34">28 節</a>）。</p>
 
   <p>FB-9 は <code>src/memopad/memopad.ico</code> を差し替え（アイコンを描いていた <code>docs/tools/make-icon.ps1</code> は不要になったので削除）、インストーラにも <code>SetupIconFile</code> で同じアイコンを付けた。タイトル行の左端のアイコンは exe から取り出しているので自動で変わる。FB-10 はリポジトリ直下に README.md、<code>docs/index.html</code> に紹介ページを置き、GitHub Pages で main ブランチの <code>/docs</code> を公開した（紹介ページ：<a href="https://mrgarita.github.io/memopad/">mrgarita.github.io/memopad</a>、備忘録はその下の <code>site/</code>）。インストーラは GitHub Releases に置く。</p>
 
@@ -2132,7 +2134,45 @@ case WM_EXITSIZEMOVE:             // 放した
   <p>タブを行き来できるのは、<strong>同じプロセスのウィンドウどうし</strong>（タブを切り離してできたウィンドウと、その元のウィンドウ）だけ。
   「新しいウィンドウ」（<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd>）や、エクスプローラーから別々に開いた MemoPad は別のプロセスなので、そのタブの並びに重ねても入らない（切り離したウィンドウのまま、そこに置かれる）。</p>
 
-  <h2 id="notes">28. つまずいた点のメモ</h2>
+  <h2 id="fb34">28. FB-34：左右に並べたとき、ウィンドウの境目が分からない（v0.11.1）</h2>
+  <p>「切り離したタブのウィンドウどうしを左右に並べたとき、境目が分かりにくかった。ふだんは右端に薄い線が見えるが、Windows の機能で並べると見えなくなった気がする」との報告。
+  そのとおりで、並べると線が完全に消えていた。届いた画面の境目の画素を調べると、左右のウィンドウの色がそのままつながっていた。</p>
+  <figure>
+    <img src="../img/step3/fb34-border.png" alt="左右に並べた 2 つのウィンドウの境目。上の v0.11.0 は線が無く 1 つのウィンドウのように見え、下の v0.11.1 は灰色の線で区切られている" loading="lazy">
+    <figcaption>図 28-1：境目のまわり。上が v0.11.0、下が v0.11.1</figcaption>
+  </figure>
+
+  <h3>28.1 原因：並べたときの線は「標準の枠」の部分にだけ引かれる</h3>
+  <p>ふだんの薄い線は、アプリではなく Windows（DWM）が描いている。標準の枠を持つウィンドウと並べて、端の 2 画素の色を測った（表示スケール 150 %）。</p>
+  <div class="table-wrap">
+  <table>
+    <tr><th>状態</th><th>標準の枠のウィンドウ</th><th>MemoPad v0.11.0</th><th>MemoPad v0.11.1</th></tr>
+    <tr><td>普通に置く</td><td>薄い線（半透明）</td><td>薄い線（半透明）</td><td>薄い線（半透明）</td></tr>
+    <tr><td>左右・1/4 に並べる</td><td>灰色の線 <code>#757575</code></td><td><strong>線なし</strong></td><td>灰色の線 <code>#757575</code></td></tr>
+    <tr><td>最大化</td><td>線なし</td><td>線なし</td><td>線なし</td></tr>
+  </table>
+  </div>
+  <p>並べたとき、Windows は線の種類を変える。標準の枠を持つウィンドウには灰色の線が出るが、タブをタイトル行に置くために標準の枠を外している MemoPad には出なかった。
+  標準の枠を外した v0.8.0 から同じだったはずで、今回は並べる相手が同じ色の MemoPad どうしになって目立った。</p>
+
+  <h3>28.2 対策：並べている間だけ、自分で同じ線を引く</h3>
+  <ul>
+    <li><strong>並べた状態かどうかは <code>IsWindowArranged</code> で分かる。</strong>ウィンドウの位置が変わるたび（<code>WM_WINDOWPOSCHANGED</code>）に調べ、並べている間だけ中身を論理 1 px 内側へ寄せて、空いた縁を塗る。</li>
+    <li><strong>色は標準の枠と同じ <code>#757575</code>。</strong>ダーク モードの標準の枠でも同じ色だったので、テーマや配色によらず固定にした。</li>
+    <li>元の大きさに戻すか最大化すると、線は消える。並べたまま間の仕切りを動かしても残る。</li>
+  </ul>
+
+  <h3>28.3 いっしょに直したこと：並べた状態からタブをつかむとずれる</h3>
+  <p>確かめている途中で、並べた状態や最大化からタブをつかんで引き出すと、つかんだ位置が 17〜86 px ずれることに気づいた。
+  Windows は「引きはがす」と判断するまでの数コマ、ウィンドウを動かさずに待ち、その間にマウスが進んだ分を取り戻さない。</p>
+  <ul>
+    <li>先に自分で元の大きさへ戻しておく方法は、ずれは無くなるが、<kbd>Esc</kbd> で取りやめたときに並べた状態へ戻れなくなるのでやめた。</li>
+    <li>引きはがしは Windows に任せ、<strong>移動中に届く <code>WM_MOVING</code> で、動く先の位置だけをつかんだタブに合わせる</strong>ようにした。ずれは 0 になり、<kbd>Esc</kbd> で並べた状態にも戻る。</li>
+    <li>最大化からつかんで <kbd>Esc</kbd> を押すと最大化には戻らず、画面いっぱいの普通のウィンドウになる。標準の枠のウィンドウでも同じ結果だったので、Windows の動きとしてそのままにした。</li>
+  </ul>
+  <p>確認スクリプト（<code>test-tabdrag.ps1</code>）に並べた状態の 4 項目を足し、41 項目を 3 回くり返してすべて OK。編集まわり（<code>test-editing.ps1</code>、10 項目）も OK。</p>
+
+  <h2 id="notes">29. つまずいた点のメモ</h2>
   <ul>
     <li><strong>体感の遅さは、まず数値にする。</strong>アプリ内部のログだけ見ると「速い」と結論しかねなかった。画面のピクセルが変わるまでを別プロセスから測って初めて、メモ帳との差（19 ms 対 50 ms）が見えた。</li>
     <li><strong>PowerShell 5.1 は <code>$null</code> を文字列引数に渡すと空文字になる。</strong><code>FindWindow($null, "title")</code> がクラス名 "" で検索して失敗した。<code>[NullString]::Value</code> を渡す。</li>
@@ -2173,6 +2213,7 @@ case WM_EXITSIZEMOVE:             // 放した
     <li><strong>.NET の製品バージョンには、既定でコミット番号が付く。</strong>.NET 8 以降の SDK は、Git のリポジトリでビルドすると <code>InformationalVersion</code> に <code>+&lt;コミット番号&gt;</code> を足す。ファイルのプロパティの「製品バージョン」が <code>0.10.5+c80201d…</code> になり、署名の条件「製品バージョンをそろえる」に合わなかった。<code>IncludeSourceRevisionInInformationalVersion</code> を false にして外す。</li>
     <li><strong>PowerShell はレジストリのパスの <code>*</code> もワイルドカードとして扱う。</strong><code>Test-Path 'HKCU:\Software\Classes\*\shell'</code> は、すべての種類の <code>shell</code> キーに一致してしまう。<code>*</code> というキーそのものを調べるときは <code>-LiteralPath</code> を使う。</li>
     <li><strong>プログラムから始めたウィンドウの移動は、<code>GetMessagePos</code> の位置が起点になる。</strong><code>SC_MOVE | HTCAPTION</code> を送ると、Windows は「最後に受け取ったメッセージの時点のマウスの位置」からの差でウィンドウを動かす。<code>GetCursorPos</code> で合わせて置くと、処理待ちの間に動いた分だけずれる。</li>
+    <li><strong>標準の枠を外すと、Windows が状態ごとに描き分けている線も失う。</strong>普通に置いた状態で薄い線が見えていたので、並べたときに消えることに気づかなかった。自前の枠は、普通・並べる・最大化のそれぞれで、標準の枠のウィンドウと画素を比べて確かめる。</li>
     <li><strong>マウスやキーボードを動かす確認は、利用者の入力がとぎれてから始める。</strong>メモ帳を調べるために前面に出したら、ちょうど打っていた文字がメモ帳に入ってしまった。<code>GetLastInputInfo</code> で入力が一定時間とぎれるのを待ち、途中でマウスが動かされたら中断するようにした。</li>
     <li><strong>洗い出した機能は、仕分け表に 1 つずつ写す。</strong>step1 の一覧には「並べ替え・切り離し」があったのに、仕分け表では「タブ（複数ファイル）」の 1 行にまとめたため、実装から漏れたことに 3 か月気づかなかった。</li>
   </ul>

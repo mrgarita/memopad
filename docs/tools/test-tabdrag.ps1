@@ -60,6 +60,8 @@ public static class TD {
     EnumChildWindows(w, (h, p) => { var sb = new StringBuilder(256); GetClassNameW(h, sb, 256); if (sb.ToString().IndexOf("Scintilla", StringComparison.OrdinalIgnoreCase) >= 0 && IsWindowVisible(h)) { e = h; return false; } return true; }, IntPtr.Zero);
     return e;
   }
+  [DllImport("user32.dll")] public static extern bool IsWindowArranged(IntPtr h);
+  public static string Pixel(int x, int y) { using (var b = new Bitmap(1, 1)) { using (var g = Graphics.FromImage(b)) g.CopyFromScreen(x, y, 0, 0, new Size(1, 1)); var c = b.GetPixel(0, 0); return c.R.ToString("X2") + c.G.ToString("X2") + c.B.ToString("X2"); } }
   public static void Shot(string path, int x, int y, int w, int h) { using (var b = new Bitmap(w, h)) { using (var g = Graphics.FromImage(b)) g.CopyFromScreen(x, y, 0, 0, new Size(w, h)); b.Save(path); } }
 }
 "@
@@ -247,12 +249,31 @@ try {
     Check '残ったウィンドウで文字が打てる' ([TD]::Text($n) -eq '*a.txt - MemoPad') ([TD]::Text($n))
     Send '^z'
 
-    Write-Output '== タブが 1 つのウィンドウ・最大化 =='
+    Write-Output '== タブが 1 つのウィンドウ =='
     $a = Rect $n; Grab $n 0; Move-Mouse ($script:mx + 120) ($script:my + 60); Release; $b = Rect $n
     Check 'タブが 1 つなら、つかんでウィンドウごと動く' ((Windows).Count -eq 1 -and ($b.Left - $a.Left) -eq 120 -and ($b.Top - $a.Top) -eq 60) "$($b.Left - $a.Left), $($b.Top - $a.Top)"
+
+    Write-Output '== 左右に並べたとき =='
+    Activate $n; $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    Grab $n 0; Move-Mouse ($area.Width / 2) ($area.Height / 2) 20; Move-Mouse 0 ($area.Height / 2) 25; Start-Sleep -Milliseconds 600; Release
+    [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Milliseconds 500; $b = Rect $n; $y = [int](($b.Top + $b.Bottom) / 2)
+    $edge = @([TD]::Pixel($b.Right - 1, $y), [TD]::Pixel($b.Right - 1, $b.Top + 30), [TD]::Pixel($b.Left, $y))
+    Check '左半分に並べると、境目に線が出る' ([TD]::IsWindowArranged($n) -and ($edge | Select-Object -Unique) -eq '757575') ($edge -join ' ')
+    $grabbed = (Tabs $n)[0].BoundingRectangle; Grab $n 0; $q = @($script:mx, $script:my)
+    Move-Mouse ($q[0] + 500) ($q[1] + 300) 20; $a = Rect $n; Send '{ESC}' 700; Release; $c = Rect $n
+    Check 'つかんで動かしてから Esc なら、並べた状態に戻る' (($a.Right - $a.Left) -eq 1300 -and [TD]::IsWindowArranged($n) -and "$($c.Left),$($c.Top),$($c.Right),$($c.Bottom)" -eq "$($b.Left),$($b.Top),$($b.Right),$($b.Bottom)" -and [TD]::Pixel($c.Right - 1, $y) -eq '757575') "($($c.Left),$($c.Top)) $($c.Right - $c.Left)x$($c.Bottom - $c.Top)"
+    Grab $n 0; $q = @($script:mx, $script:my)
+    Move-Mouse ($q[0] + 500) ($q[1] + 300) 20; Start-Sleep -Milliseconds 200; Release; $b = Rect $n; $r = (Tabs $n)[0].BoundingRectangle
+    $dx = $script:mx - $r.Left - ($q[0] - $grabbed.Left); $dy = $script:my - $r.Top - ($q[1] - $grabbed.Top)
+    Check '並べた状態からタブをつかむと、元の大きさに戻って付いてくる' (($b.Right - $b.Left) -eq 1300 -and ($b.Bottom - $b.Top) -eq 760 -and [Math]::Abs($dx) -le 2 -and [Math]::Abs($dy) -le 2) "$($b.Right - $b.Left)x$($b.Bottom - $b.Top)、ずれ $dx, $dy px"
+    Check '線は消える' ([TD]::Pixel($b.Right - 1, [int](($b.Top + $b.Bottom) / 2)) -ne '757575') ''
+
+    Write-Output '== 最大化 =='
     Activate $n; [TD]::ShowWindow($n, 3) | Out-Null; Start-Sleep -Milliseconds 600
-    Grab $n 0; Move-Mouse ($script:mx + 400) ($script:my + 300) 25; Start-Sleep -Milliseconds 300; Release; $b = Rect $n
-    Check '最大化中につかむと、元の大きさに戻って付いてくる' (($b.Right - $b.Left) -eq 1300 -and $b.Top -gt 200) "($($b.Left),$($b.Top)) $($b.Right - $b.Left)x$($b.Bottom - $b.Top)"
+    $grabbed = (Tabs $n)[0].BoundingRectangle; Grab $n 0; $q = @($script:mx, $script:my)
+    Move-Mouse ($q[0] + 400) ($q[1] + 300) 25; Start-Sleep -Milliseconds 300; Release; $b = Rect $n; $r = (Tabs $n)[0].BoundingRectangle
+    $dx = $script:mx - $r.Left - ($q[0] - $grabbed.Left); $dy = $script:my - $r.Top - ($q[1] - $grabbed.Top)
+    Check '最大化中につかむと、元の大きさに戻って付いてくる' (($b.Right - $b.Left) -eq 1300 -and $b.Top -gt 200 -and [Math]::Abs($dx) -le 2 -and [Math]::Abs($dy) -le 2) "$($b.Right - $b.Left)x$($b.Bottom - $b.Top)、ずれ $dx, $dy px"
     Send '^n'
     [TD]::ShowWindow($n, 3) | Out-Null; Start-Sleep -Milliseconds 600
     Grab $n 1; Move-Mouse ($script:mx + 500) ($script:my + 500) 25; Start-Sleep -Milliseconds 300; Shot '4-maximized'; Release

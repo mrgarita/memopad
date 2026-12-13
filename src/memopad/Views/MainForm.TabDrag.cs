@@ -61,6 +61,9 @@ public sealed partial class MainForm
     private DocumentTab? _movingTab;
     private Point _grab;
 
+    /// <summary>移動先を自分で合わせるか（<see cref="AlignMoveToTab"/>）。</summary>
+    private bool _alignMove;
+
     /// <summary>動かしているタブが入っている、ほかのウィンドウ（重なっている間だけ。無ければ null）。</summary>
     private MainForm? _dockedIn;
 
@@ -115,24 +118,24 @@ public sealed partial class MainForm
         SelectTab(_tabs[Math.Min(index, _tabs.Count - 1)], focus: false);
         _current?.Editor.FocusEditor();
 
-        window.PutTabUnderCursor(tab, grab);
+        window.Location = window.GetLocationUnderCursor(tab, grab);
         window.Show();
         window.Update();
         window.MoveByTab(grab, returnTo: this, returnIndex: index);
     }
 
     /// <summary>
-    /// タブのつかんだ場所がマウスの真下に来るように、ウィンドウを置く。
+    /// タブのつかんだ場所がマウスの真下に来る、ウィンドウの位置。
     /// マウスの位置は、Windows の移動処理が起点にするのと同じ「最後に受け取ったメッセージの時点の位置」で見る。
     /// 今の位置（Cursor.Position）で合わせると、処理待ちの間にマウスが進んだ分だけウィンドウが先へずれる。
     /// </summary>
-    private void PutTabUnderCursor(DocumentTab tab, Point grab)
+    private Point GetLocationUnderCursor(DocumentTab tab, Point grab)
     {
         var bounds = _titleBar.GetTabBounds(tab);
         var pos = GetMessagePos();
         var cursor = new Point((short)(pos & 0xFFFF), (short)(pos >> 16));
         // 移った先でタブの幅が狭くなっても、×の上には来ないようにする
-        Location = new Point(cursor.X - bounds.X - Math.Min(grab.X, bounds.Width * 3 / 4), cursor.Y - bounds.Y - grab.Y);
+        return new Point(cursor.X - bounds.X - Math.Min(grab.X, bounds.Width * 3 / 4), cursor.Y - bounds.Y - grab.Y);
     }
 
     /// <summary>
@@ -143,9 +146,11 @@ public sealed partial class MainForm
     private void MoveByTab(Point grab, MainForm? returnTo, int returnIndex)
     {
         var tab = _tabs[0];
-        var original = WindowState == FormWindowState.Normal ? Location : (Point?)null;
-        // ドラッグと判定するまでにマウスが進んだ分を追いつかせる（最大化中は、元の大きさに戻すときに Windows が合わせる）
-        if (WindowState == FormWindowState.Normal) PutTabUnderCursor(tab, grab);
+        var original = Location;
+        // 並べた状態と最大化は、動き始めに Windows が元の大きさに戻し、Esc なら元の状態に返す。今は動かさない
+        _alignMove = WindowState != FormWindowState.Normal || IsArranged();
+        // ドラッグと判定するまでにマウスが進んだ分を追いつかせる
+        if (!_alignMove) Location = GetLocationUnderCursor(tab, grab);
         // 引き出してすぐ放していたら、動かさずその場に置く
         if ((MouseButtons & MouseButtons.Left) == 0) return;
 
@@ -169,7 +174,7 @@ public sealed partial class MainForm
             if (returnTo is not { IsDisposed: false })
             {
                 // Windows が戻すのは移動を始めた位置なので、その前に合わせた分も含めて元の場所に戻す
-                if (original is { } location) Location = location;
+                if (!_alignMove) Location = original;
                 return;
             }
             GiveTab(tab, returnTo, returnIndex);
@@ -182,6 +187,24 @@ public sealed partial class MainForm
         docked.SelectTab(tab);
         _gaveTabAway = true;
         Close();
+    }
+
+    /// <summary>
+    /// 並べた（スナップした）状態や最大化からつかんだときに、これから動く先（WM_MOVING の四角）をマウスに合わせる。
+    /// 元の大きさに戻すのは Windows だが、戻すまでにマウスが進んだ分だけ、つかんだ位置がずれたままになるため。
+    /// 先に自分で元の大きさへ戻すとずれないが、Esc で取りやめたときに並べた状態へ戻れなくなる。
+    /// </summary>
+    private void AlignMoveToTab(IntPtr movingRect)
+    {
+        if (!_alignMove || _movingTab is not { } tab || !_tabs.Contains(tab)) return;
+        var rc = Marshal.PtrToStructure<RECT>(movingRect);
+        var location = GetLocationUnderCursor(tab, _grab);
+        rc = new RECT
+        {
+            Left = location.X, Top = location.Y,
+            Right = location.X + rc.Right - rc.Left, Bottom = location.Y + rc.Bottom - rc.Top,
+        };
+        Marshal.StructureToPtr(rc, movingRect, false);
     }
 
     /// <summary>
